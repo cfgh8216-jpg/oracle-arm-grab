@@ -130,20 +130,41 @@ def main():
             print(f"Instance already exists: {inst.display_name} ({inst.lifecycle_state}) {inst.id}")
             return 0
         attempt += 1
+        wait = RETRY_SECONDS
         try:
             resp = compute.launch_instance(launch_details(subnet_id, image_id))
             print(f"Launched on attempt {attempt}: {resp.data.display_name} {resp.data.id}")
             return 0
         except oci.exceptions.ServiceError as e:
-            msg = str(e.message)
-            print(f"Attempt {attempt} failed: {e.code} {msg}")
-            if "capacity" not in msg.lower():
-                print("Non-capacity error, stopping.")
+            msg = str(e.message or "")
+            code = str(e.code or "")
+            print(f"Attempt {attempt} failed: {code} {msg}")
+            low = (code + " " + msg).lower()
+            if any(
+                k in low
+                for k in (
+                    "notauthenticated",
+                    "unauthorized",
+                    "invalidsignature",
+                    "signing key",
+                )
+            ):
+                print("Auth error, stopping (check API key config).")
                 return 1
+            if "toomanyrequests" in low or "too many requests" in low:
+                print("Rate limited, slowing down for 5 minutes.")
+                wait = 300
+            elif "capacity" in low:
+                wait = RETRY_SECONDS
+            else:
+                wait = 120
+        except Exception as e:
+            print(f"Attempt {attempt} error: {e}")
+            wait = 120
         if time.time() - start > DEADLINE_SECONDS:
             print("Deadline reached, exiting so the next scheduled run continues.")
             return 0
-        time.sleep(RETRY_SECONDS)
+        time.sleep(wait)
 
 
 if __name__ == "__main__":
