@@ -1,0 +1,34 @@
+name: Grab Oracle ARM
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install oci
+      - name: Write API key
+        run: |
+          mkdir -p ~/.oci
+          printf '%s' "${{ secrets.OCI_API_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+      - name: Try to launch instance
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_COMPARTMENT_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ap-osaka-1
+          OCI_KEY_FILE: /home/runner/.oci/oci_api_key.pem
+          OCI_AD: ${{ secrets.OCI_AD }}
+          OCI_SSH_PUBLIC_KEY: ${{ secrets.OCI_SSH_PUBLIC_KEY }}
+          INSTANCE_NAME: arm-free
+        run: python grab.py
